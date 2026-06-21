@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Lab 7 mở rộng - Computer Vision Model Zoo for AIoT</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f4f7fb; color: #162033; }
+    header { background: #153a5b; color: white; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 22px; }
+    .subtitle { opacity: .9; font-size: 14px; margin-top: 4px; }
+    main { padding: 18px; max-width: 1440px; margin: 0 auto; display: grid; grid-template-columns: 380px 1fr; gap: 16px; }
+    .card { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08); padding: 16px; }
+    .card h2 { margin-top: 0; font-size: 18px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+    label { display: block; margin-top: 12px; font-weight: 600; font-size: 13px; color: #1e293b; }
+    select, input[type="text"], input[type="number"] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #cbd5e1; margin-top: 4px; background: white; }
+    input[type="range"] { width: 100%; margin: 4px 0 2px; }
+    .param-row { display: flex; align-items: center; gap: 8px; }
+    .param-row input[type="range"] { flex: 1; }
+    .param-value { min-width: 40px; text-align: center; font-weight: bold; color: #1769aa; background: #eef6ff; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
+    button { padding: 9px 14px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; background: #1769aa; color: white; margin-top: 8px; width: auto; }
+    button:hover { filter: brightness(0.9); }
+    button.secondary { background: #52616f; }
+    button.warning { background: #b45309; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    #stream { width: 100%; max-height: 70vh; object-fit: contain; background: #111; border-radius: 12px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .hint { background: #eef6ff; border-left: 4px solid #1769aa; padding: 10px; margin-top: 12px; font-size: 14px; line-height: 1.45; border-radius: 0 8px 8px 0; }
+    pre { white-space: pre-wrap; background: #111827; color: #d1fae5; padding: 12px; border-radius: 8px; max-height: 260px; overflow: auto; font-size: 12px; }
+    .result-img { width: 100%; border-radius: 12px; border: 1px solid #d9e2ec; background: #f8fafc; max-height: 300px; object-fit: contain; }
+    .badge { display: inline-block; background: #e2e8f0; border-radius: 999px; padding: 4px 10px; margin: 2px; font-size: 12px; }
+    .hidden { display: none; }
+    .param-group { background: #f8fafc; border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Lab 7 mở rộng: Computer Vision Model Zoo for AIoT</h1>
+    <div class="subtitle">Trải nghiệm 8 nhóm mô hình thị giác: Detection, Tracking, Pose, Hand, Face, OCR, Segmentation, Motion.</div>
+  </div>
+  <div style="font-size:13px; background: #1e4a6e; padding: 6px 14px; border-radius: 999px;">
+    <span id="taskStatus">Detection</span>
+  </div>
+</header>
+<main>
+  <!-- Left column -->
+  <section>
+    <div class="card">
+      <h2>1. Chọn trạm &amp; tham số</h2>
+      <label for="task">Task</label>
+      <select id="task" onchange="onTaskChange()">
+        <option value="detection">Object Detection (YOLO)</option>
+        <option value="tracking_counting">Tracking &amp; Counting</option>
+        <option value="pose_landmark">Pose Landmark</option>
+        <option value="hand_gesture">Hand / Gesture</option>
+        <option value="face_landmark">Face Landmark</option>
+        <option value="ocr">OCR</option>
+        <option value="segmentation">Segmentation</option>
+        <option value="opencv_motion">OpenCV Motion</option>
+      </select>
+
+      <div id="paramsContainer"></div>
+
+      <label for="source">Camera source</label>
+      <input id="source" value="0" placeholder="0, IP URL, or /dev/video0" />
+
+      <label for="detectEvery">Detect mỗi N frame (giảm tải CPU)</label>
+      <input id="detectEvery" type="number" min="1" max="10" value="3" />
+
+      <div class="btn-group">
+        <button onclick="startStream()">▶ Bắt đầu stream</button>
+        <button class="secondary" onclick="stopStream()">⏹ Dừng stream</button>
+        <button class="warning" onclick="runSample()">🖼 Ảnh mẫu</button>
+      </div>
+
+      <hr />
+      <h3>Upload ảnh để test task hiện tại</h3>
+      <input type="file" id="file" accept="image/*" />
+      <button onclick="uploadRun()">⬆ Upload &amp; chạy model</button>
+
+      <div id="taskHint" class="hint"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Log gần nhất</h2>
+      <div class="btn-group">
+        <button onclick="loadLog('model_zoo_event_log.csv')">📋 Event log</button>
+        <button onclick="loadTaskLog()">📊 Log task hiện tại</button>
+      </div>
+      <pre id="logOut">Bấm nút để xem log.</pre>
+    </div>
+  </section>
+
+  <!-- Right column -->
+  <section>
+    <div class="card">
+      <h2>3. Quan sát trực tiếp</h2>
+      <img id="stream" alt="video stream" />
+      <div style="margin-top: 10px;">
+        <span class="badge">bbox/class/confidence</span>
+        <span class="badge">landmarks</span>
+        <span class="badge">OCR text</span>
+        <span class="badge">mask/segmentation</span>
+        <span class="badge">event/log</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>4. Kết quả upload / ảnh mẫu</h2>
+      <div class="grid2">
+        <div>
+          <b>Ảnh kết quả</b><br/>
+          <img id="resultImg" class="result-img" />
+        </div>
+        <div>
+          <b>JSON output</b>
+          <pre id="jsonOut">Chưa có kết quả.</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// -------------------------------
+// Hàm tiện ích
+// -------------------------------
+function task() { return document.getElementById('task').value; }
+function getVal(id) { return document.getElementById(id).value; }
+
+function updateTaskStatus() {
+  const names = {
+    detection: 'Detection', tracking_counting: 'Tracking', pose_landmark: 'Pose',
+    hand_gesture: 'Hand/Gesture', face_landmark: 'Face', ocr: 'OCR',
+    segmentation: 'Segmentation', opencv_motion: 'Motion'
+  };
+  document.getElementById('taskStatus').textContent = names[task()] || task();
+}
+
+const hints = {
+  detection: "Đưa chai nước, điện thoại, laptop hoặc người lên camera. Quan sát bbox, class và confidence. Thử thay đổi confidence và bộ lọc class.",
+  tracking_counting: "Đưa người hoặc vật đi qua vạch ngang. Quan sát ID đối tượng và số lượt qua vạch. Có thể điều chỉnh vị trí vạch và diện tích tối thiểu.",
+  pose_landmark: "Đứng trước camera, giơ tay, cúi người hoặc ngồi. Quan sát các điểm khớp. Dùng cho posture, fitness, fall-review.",
+  hand_gesture: "Giơ bàn tay trước camera. Quan sát các điểm bàn tay và nhãn gesture. Dùng cho điều khiển cử chỉ.",
+  face_landmark: "Nhìn vào camera, quay mặt trái/phải, nhắm mắt. Quan sát landmark mặt. Dùng cho attention/drowsiness.",
+  ocr: "Đưa giấy có chữ lớn trước camera hoặc upload ảnh văn bản. Quan sát text và bbox. Chữ nhỏ/nghiêng/mờ dễ sai.",
+  segmentation: "Upload ảnh có vật thể rõ hoặc dùng stream. Quan sát vùng mask. So sánh mask với bbox. Điều chỉnh độ trong suốt alpha.",
+  opencv_motion: "Di chuyển vật trước camera. Quan sát vùng chuyển động. Điều chỉnh độ nhạy và diện tích tối thiểu."
+};
+
+// -------------------------------
+// Lấy tham số động từ server
+// -------------------------------
+let paramDefs = {};
+
+async function loadParamDefs() {
+  const taskId = task();
+  try {
+    const res = await fetch(`/task-params?task=${taskId}`);
+    const data = await res.json();
+    paramDefs = data.params || {};
+    renderParams();
+    updateHint();
+  } catch (e) {
+    console.warn('Không thể tải tham số, dùng mặc định:', e);
+    paramDefs = {};
+    renderParams();
+  }
+}
+
+function renderParams() {
+  const container = document.getElementById('paramsContainer');
+  container.innerHTML = '';
+  // Các tham số chung (classes, model_path) chỉ hiển thị cho detection
+  const showClasses = (task() === 'detection');
+  const showModelPath = (task() === 'detection');
+
+  // Hiển thị các tham số từ định nghĩa
+  for (const [key, spec] of Object.entries(paramDefs)) {
+    // Bỏ qua nếu là classes hoặc model_path vì ta sẽ render riêng
+    if (key === 'classes' || key === 'model_path') continue;
+    const div = document.createElement('div');
+    div.className = 'param-row';
+    div.style.marginTop = '8px';
+
+    const label = document.createElement('label');
+    label.textContent = spec.label || key;
+    label.style.display = 'inline-block';
+    label.style.width = '130px';
+    label.style.fontWeight = '600';
+    div.appendChild(label);
+
+    const input = document.createElement('input');
+    input.id = `param_${key}`;
+    input.type = (spec.type === 'string') ? 'text' : 'range';
+    if (spec.type === 'string') {
+      input.placeholder = spec.default || '';
+    } else {
+      input.min = spec.min;
+      input.max = spec.max;
+      input.step = spec.step || (spec.type === 'int' ? 1 : 0.05);
+      input.value = spec.default;
+      // Hiển thị giá trị bên cạnh
+      const valSpan = document.createElement('span');
+      valSpan.className = 'param-value';
+      valSpan.id = `val_${key}`;
+      valSpan.textContent = spec.default;
+      input.addEventListener('input', function() {
+        valSpan.textContent = this.value;
+      });
+      div.appendChild(input);
+      div.appendChild(valSpan);
+    }
+    container.appendChild(div);
+  }
+
+  // Classes và model_path (chỉ cho detection)
+  if (showClasses) {
+    const div = document.createElement('div');
+    div.style.marginTop = '8px';
+    const lbl = document.createElement('label');
+    lbl.textContent = 'Lọc class (cách nhau dấu phẩy)';
+    lbl.style.display = 'block';
+    const inp = document.createElement('input');
+    inp.id = 'param_classes';
+    inp.placeholder = 'person,bottle,cell phone';
+    inp.type = 'text';
+    div.appendChild(lbl);
+    div.appendChild(inp);
+    container.appendChild(div);
+  }
+  if (showModelPath) {
+    const div = document.createElement('div');
+    div.style.marginTop = '8px';
+    const lbl = document.createElement('label');
+    lbl.textContent = 'Model path (YOLO)';
+    lbl.style.display = 'block';
+    const inp = document.createElement('input');
+    inp.id = 'param_model_path';
+    inp.value = 'yolov8n.pt';
+    inp.type = 'text';
+    div.appendChild(lbl);
+    div.appendChild(inp);
+    container.appendChild(div);
+  }
+}
+
+function getParamValues() {
+  const values = {};
+  // Lấy từ các input dynamic
+  for (const key of Object.keys(paramDefs)) {
+    if (key === 'classes' || key === 'model_path') continue;
+    const el = document.getElementById(`param_${key}`);
+    if (el) {
+      const spec = paramDefs[key];
+      if (spec.type === 'string') {
+        values[key] = el.value || spec.default;
+      } else if (spec.type === 'int') {
+        values[key] = parseInt(el.value, 10) || spec.default;
+      } else {
+        values[key] = parseFloat(el.value) || spec.default;
+      }
+    } else {
+      // fallback
+      values[key] = paramDefs[key]?.default;
+    }
+  }
+  // Thêm classes và model_path nếu có
+  const clsEl = document.getElementById('param_classes');
+  if (clsEl) values.classes = clsEl.value;
+  const mpEl = document.getElementById('param_model_path');
+  if (mpEl) values.model_path = mpEl.value;
+  return values;
+}
+
+function updateHint() {
+  document.getElementById('taskHint').innerHTML = hints[task()] || '';
+  updateTaskStatus();
+}
+
+async function onTaskChange() {
+  await loadParamDefs();
+  // Cập nhật hint
+  updateHint();
+  // Nếu stream đang chạy, ta có thể reset stream? Để người dùng bấm lại.
+}
+
+// -------------------------------
+// Stream & actions
+// -------------------------------
+function buildQueryParams(extraParams) {
+  const base = {
+    task: task(),
+    source: document.getElementById('source').value,
+    detect_every: document.getElementById('detectEvery').value,
+    session_id: String(Date.now())
+  };
+  // Thêm các tham số từ param
+  const paramVals = getParamValues();
+  const all = { ...base, ...paramVals, ...extraParams };
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(all)) {
+    if (v !== undefined && v !== null && v !== '') q.append(k, v);
+  }
+  return q;
+}
+
+function startStream() {
+  const q = buildQueryParams();
+  document.getElementById('stream').src = '/video_feed?' + q.toString();
+}
+
+function stopStream() {
+  document.getElementById('stream').removeAttribute('src');
+}
+
+async function runSample() {
+  const q = buildQueryParams({});
+  q.delete('source');
+  q.delete('detect_every');
+  q.delete('session_id');
+  const res = await fetch('/run_sample?' + q.toString());
+  const js = await res.json();
+  document.getElementById('jsonOut').textContent = JSON.stringify(js, null, 2);
+  if (js.annotated_image_url) {
+    document.getElementById('resultImg').src = js.annotated_image_url + '?t=' + Date.now();
+  }
+}
+
+async function uploadRun() {
+  const fileInput = document.getElementById('file');
+  const file = fileInput.files[0];
+  if (!file) { alert('Chọn một ảnh trước.'); return; }
+  const fd = new FormData();
+  fd.append('file', file);
+  const q = buildQueryParams({});
+  q.delete('source');
+  q.delete('detect_every');
+  q.delete('session_id');
+  const res = await fetch('/run_task?' + q.toString(), { method: 'POST', body: fd });
+  const js = await res.json();
+  document.getElementById('jsonOut').textContent = JSON.stringify(js, null, 2);
+  if (js.annotated_image_url) {
+    document.getElementById('resultImg').src = js.annotated_image_url + '?t=' + Date.now();
+  }
+}
+
+// -------------------------------
+// Logs
+// -------------------------------
+const taskLogs = {
+  detection: 'detection_log.csv',
+  tracking_counting: 'tracking_count_log.csv',
+  pose_landmark: 'pose_log.csv',
+  hand_gesture: 'gesture_log.csv',
+  face_landmark: 'face_log.csv',
+  ocr: 'ocr_log.csv',
+  segmentation: 'segmentation_log.csv',
+  opencv_motion: 'motion_log.csv'
+};
+
+async function loadLog(name) {
+  const res = await fetch('/logs/' + name);
+  const js = await res.json();
+  document.getElementById('logOut').textContent = js.content || js.message || JSON.stringify(js, null, 2);
+}
+function loadTaskLog() {
+  const name = taskLogs[task()] || 'model_zoo_event_log.csv';
+  loadLog(name);
+}
+
+// -------------------------------
+// Khởi tạo
+// -------------------------------
+window.onload = async function() {
+  await loadParamDefs();
+  updateHint();
+};
+</script>
+</body>
+</html>
